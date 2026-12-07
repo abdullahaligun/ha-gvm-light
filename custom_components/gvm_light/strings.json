@@ -42,13 +42,31 @@
   "entity": {
     "light": {
       "light": {
-        "name": "Light"
+        "name": "Light",
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "off": "Off",
+              "lightning": "Lightning",
+              "cop_car": "Cop car",
+              "candle": "Candle",
+              "tv": "TV",
+              "bad_bulb": "Bad bulb",
+              "party": "Party",
+              "disco": "Disco",
+              "paparazzi": "Paparazzi"
+            }
+          }
+        }
       }
     }
   },
   "exceptions": {
     "not_reached": {
       "message": "The command did not reach the light: {error}"
+    },
+    "unknown_effect": {
+      "message": "Unknown effect: {effect}"
     }
   }
 }

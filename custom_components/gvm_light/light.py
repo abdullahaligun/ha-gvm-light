@@ -7,9 +7,12 @@ from typing import Any
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
+    ATTR_EFFECT,
     ATTR_HS_COLOR,
+    EFFECT_OFF,
     ColorMode,
     LightEntity,
+    LightEntityFeature,
 )
 from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant, callback
@@ -45,6 +48,8 @@ class GvmLight(RestoreEntity, LightEntity):
     _attr_min_color_temp_kelvin = protocol.KELVIN_MIN
     _attr_max_color_temp_kelvin = protocol.KELVIN_MAX
     _attr_translation_key = "light"
+    _attr_supported_features = LightEntityFeature.EFFECT
+    _attr_effect_list = [EFFECT_OFF, *protocol.EFFECTS]
 
     def __init__(self, entry: GvmConfigEntry) -> None:
         self._device = entry.runtime_data
@@ -64,6 +69,7 @@ class GvmLight(RestoreEntity, LightEntity):
         self._attr_color_mode = ColorMode.COLOR_TEMP
         self._attr_color_temp_kelvin = 4400
         self._attr_hs_color = (0.0, 0.0)
+        self._attr_effect = EFFECT_OFF
         self._available = False
 
     async def async_added_to_hass(self) -> None:
@@ -79,6 +85,8 @@ class GvmLight(RestoreEntity, LightEntity):
                 self._attr_hs_color = tuple(attrs[ATTR_HS_COLOR])
             if attrs.get("color_mode") in (ColorMode.HS, ColorMode.COLOR_TEMP):
                 self._attr_color_mode = ColorMode(attrs["color_mode"])
+            if attrs.get(ATTR_EFFECT) in protocol.EFFECTS:
+                self._attr_effect = attrs[ATTR_EFFECT]
         self._available = present(self.hass, self._device.address)
         for cancel in track_presence(self.hass, self._device.address, self._presence_changed):
             self.async_on_remove(cancel)
@@ -106,24 +114,47 @@ class GvmLight(RestoreEntity, LightEntity):
         hs = kwargs.get(ATTR_HS_COLOR)
         kelvin = kwargs.get(ATTR_COLOR_TEMP_KELVIN)
         brightness = kwargs.get(ATTR_BRIGHTNESS)
-        if not self._attr_is_on and hs is None and kelvin is None and brightness is None:
+        effect = kwargs.get(ATTR_EFFECT)
+        if effect == EFFECT_OFF:
+            # Leaving the effect: back to the last colour or colour temperature.
+            effect = None
+            if hs is None and kelvin is None:
+                if self._attr_color_mode == ColorMode.HS:
+                    hs = self._attr_hs_color
+                else:
+                    kelvin = self._attr_color_temp_kelvin
+        elif effect is not None and effect not in protocol.EFFECTS:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="unknown_effect", translation_placeholders={"effect": str(effect)}
+            )
+        if not self._attr_is_on and hs is None and kelvin is None and brightness is None and effect is None:
             # Turning on with no settings: restore the last ones, the light may have forgotten them.
-            if self._attr_color_mode == ColorMode.HS:
+            if self._attr_effect in protocol.EFFECTS:
+                effect = self._attr_effect
+            elif self._attr_color_mode == ColorMode.HS:
                 hs = self._attr_hs_color
             else:
                 kelvin = self._attr_color_temp_kelvin
             brightness = self._attr_brightness
         await self._send(
             protocol.turn_on_packets(
-                hs_color=hs, kelvin=kelvin, brightness_255=brightness, device_type=self._device_type
+                hs_color=hs,
+                kelvin=kelvin,
+                brightness_255=brightness,
+                effect_name=effect,
+                device_type=self._device_type,
             )
         )
         # Only now, after the light took the command, does the shown state change.
         self._attr_is_on = True
-        if hs is not None:
+        if effect is not None:
+            self._attr_effect = effect
+        elif hs is not None or kelvin is not None:
+            self._attr_effect = EFFECT_OFF
+        if effect is None and hs is not None:
             self._attr_color_mode = ColorMode.HS
             self._attr_hs_color = (float(hs[0]), float(hs[1]))
-        elif kelvin is not None:
+        elif effect is None and kelvin is not None:
             self._attr_color_mode = ColorMode.COLOR_TEMP
             self._attr_color_temp_kelvin = max(protocol.KELVIN_MIN, min(protocol.KELVIN_MAX, int(kelvin)))
         if brightness is not None:

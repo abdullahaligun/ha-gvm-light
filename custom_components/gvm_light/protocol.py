@@ -24,9 +24,29 @@ CMD_TEMPERATURE = 0x03
 CMD_HUE = 0x04
 CMD_SATURATION = 0x05
 CMD_MODE = 0x06
+CMD_EFFECT = 0x07
+CMD_EFFECT_SPEED = 0x08
 
 MODE_CCT = 1
 MODE_HSI = 2
+MODE_EFFECT = 3
+
+# The built-in effects, by the number the light takes (from the GVM app's effect
+# grid for this light family).
+EFFECTS = {
+    "lightning": 1,  # Lightning
+    "cop_car": 2,  # Cop car
+    "candle": 3,  # Candle
+    "tv": 4,  # TV
+    "bad_bulb": 5,  # Bad bulb
+    "party": 6,  # Party
+    "disco": 7,  # Disco
+    "paparazzi": 8,  # Paparazzi
+}
+
+# Effect speed is the time between steps, in tenths of a second (0.1 s to 5.0 s).
+EFFECT_SPEED_MIN = 1
+EFFECT_SPEED_MAX = 50
 
 KELVIN_MIN = 3200
 KELVIN_MAX = 5600
@@ -79,9 +99,21 @@ def saturation(percent: float, device_type: int = DEFAULT_DEVICE_TYPE) -> bytes:
 
 
 def mode(value: int, device_type: int = DEFAULT_DEVICE_TYPE) -> bytes:
-    if value not in (MODE_CCT, MODE_HSI):
+    if value not in (MODE_CCT, MODE_HSI, MODE_EFFECT):
         raise ValueError(f"unknown mode {value}")
     return packet(CMD_MODE, value, device_type)
+
+
+def effect(name: str, device_type: int = DEFAULT_DEVICE_TYPE) -> bytes:
+    """Start one of the built-in effects (the light must be in effect mode)."""
+    if name not in EFFECTS:
+        raise ValueError(f"unknown effect {name!r}")
+    return packet(CMD_EFFECT, EFFECTS[name], device_type)
+
+
+def effect_speed(tenths: float, device_type: int = DEFAULT_DEVICE_TYPE) -> bytes:
+    """Time between effect steps, in tenths of a second."""
+    return packet(CMD_EFFECT_SPEED, _clamp(round(tenths), EFFECT_SPEED_MIN, EFFECT_SPEED_MAX), device_type)
 
 
 def ha_brightness_to_percent(value: int) -> int:
@@ -102,11 +134,17 @@ def turn_on_packets(
     hs_color: tuple[float, float] | None = None,
     kelvin: float | None = None,
     brightness_255: int | None = None,
+    effect_name: str | None = None,
     device_type: int = DEFAULT_DEVICE_TYPE,
 ) -> list[bytes]:
-    """The packets for a turn-on request, in the order the light needs them."""
+    """The packets for a turn-on request, in the order the light needs them.
+
+    An effect wins over a colour; a colour or colour temperature ends an effect.
+    """
     out = [power(True, device_type)]
-    if hs_color is not None:
+    if effect_name is not None:
+        out += [mode(MODE_EFFECT, device_type), effect(effect_name, device_type)]
+    elif hs_color is not None:
         out += [mode(MODE_HSI, device_type), hue(hs_color[0], device_type), saturation(hs_color[1], device_type)]
     elif kelvin is not None:
         out += [mode(MODE_CCT, device_type), temperature(kelvin, device_type)]

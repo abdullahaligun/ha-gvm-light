@@ -53,7 +53,7 @@ class PacketTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.packet(0x100, 0)
         with self.assertRaises(ValueError):
-            p.mode(3)
+            p.mode(4)
 
 
 class TurnOnTests(unittest.TestCase):
@@ -72,6 +72,26 @@ class TurnOnTests(unittest.TestCase):
         self.assertEqual(p.ha_brightness_to_percent(1), 1)
         self.assertEqual(p.ha_brightness_to_percent(0), 0)
         self.assertEqual(p.ha_brightness_to_percent(128), 50)
+
+
+class EffectTests(unittest.TestCase):
+    def test_effect_packets(self) -> None:
+        # Command 07 with the effect number, as the GVM app sends it.
+        self.assertEqual(p.effect("lightning")[:10], bytes.fromhex("4C540900315700070101"))
+        self.assertEqual(p.effect("cop_car")[7:10], bytes.fromhex("070102"))
+        self.assertEqual(p.effect("paparazzi")[7:10], bytes.fromhex("070108"))
+        self.assertEqual(sorted(p.EFFECTS.values()), list(range(1, 9)))
+        with self.assertRaises(ValueError):
+            p.effect("fireworks")
+
+    def test_effect_speed(self) -> None:
+        self.assertEqual(p.effect_speed(10)[7:10], bytes.fromhex("08010a"))
+        self.assertEqual(p.effect_speed(0)[9], 1)
+        self.assertEqual(p.effect_speed(99)[9], 50)
+
+    def test_turn_on_with_effect(self) -> None:
+        out = p.turn_on_packets(effect_name="cop_car", hs_color=(0, 100), brightness_255=255)
+        self.assertEqual(out, [p.power(True), p.mode(p.MODE_EFFECT), p.effect("cop_car"), p.brightness(100)])
 
 
 class DiscoveryTests(unittest.TestCase):

@@ -9,6 +9,7 @@ A Home Assistant integration for GVM video lights that are controlled over Bluet
 ## What it does
 
 - One light entity per GVM light: on/off, brightness, colour temperature (3200–5600 K) and colour (hue and saturation).
+- The light's built-in effects: Lightning, Cop car, Candle, TV, Bad bulb, Party, Disco and Paparazzi. Choosing a colour or colour temperature, or the effect "Off", ends the effect.
 - Finds GVM lights by itself: they advertise no name, but their Bluetooth data carries their own address in a known pattern, and only devices that match it are offered.
 - The light is shown as unavailable while no Bluetooth adapter can see it, and becomes available again by itself. Setup never waits for the light.
 - A command that does not reach the light gives an error and does not change the state shown.
@@ -39,13 +40,13 @@ This table lists what has actually been verified, not what is expected to work.
 
 | Light | Device type | Commands | This integration | Notes |
 |---|---|---|---|---|
-| GVM 880RS | `31` | on/off, brightness, colour temperature, hue and saturation worked from an earlier MQTT bridge with the same packets (the unit tests check the bytes are identical) | verified in Home Assistant 2026.11.3 on a Raspberry Pi: setup by address, the light shown as unavailable when out of reach and recovering by itself, turning on. Brightness, colour temperature and colour not yet tried through this integration | Advertises no name; Bluetooth address pattern in its manufacturer data |
+| GVM 880RS | `31` | on/off, brightness, colour temperature, hue and saturation worked from an earlier MQTT bridge with the same packets (the unit tests check the bytes are identical) | verified in Home Assistant 2026.11.3 on a Raspberry Pi: setup by address, the light shown as unavailable when out of reach and recovering by itself, turning on. Brightness, colour temperature, colour and effects not yet tried through this integration | Advertises no name; Bluetooth address pattern in its manufacturer data |
 
 To add your light, open an issue with the model and what worked. Please do not post your light's Bluetooth address.
 
 ## How it works
 
-Every command is one packet written to one Bluetooth characteristic: a fixed header, the device type, the command and its value, and a CRC-16/XMODEM. See [`protocol.py`](custom_components/gvm_light/protocol.py); it has no Home Assistant code and is fully unit-tested.
+Every command is one packet written to one Bluetooth characteristic: a fixed header, the device type, the command and its value, and a CRC-16/XMODEM. See [`protocol.py`](custom_components/gvm_light/protocol.py); it has no Home Assistant code and is fully unit-tested. Effects are mode 3 followed by command 7 with the effect number (1 to 8), as GVM's app sends them.
 
 ## Requirements
 

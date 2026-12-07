@@ -42,13 +42,31 @@
   "entity": {
     "light": {
       "light": {
-        "name": "Işık"
+        "name": "Işık",
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "off": "Kapalı",
+              "lightning": "Şimşek",
+              "cop_car": "Polis arabası",
+              "candle": "Mum",
+              "tv": "Televizyon",
+              "bad_bulb": "Bozuk ampul",
+              "party": "Parti",
+              "disco": "Disko",
+              "paparazzi": "Paparazzi"
+            }
+          }
+        }
       }
     }
   },
   "exceptions": {
     "not_reached": {
       "message": "Komut ışığa ulaşmadı: {error}"
+    },
+    "unknown_effect": {
+      "message": "Bilinmeyen efekt: {effect}"
     }
   }
 }
