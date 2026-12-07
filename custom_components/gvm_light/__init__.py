@@ -53,6 +53,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: GvmConfigEntry) -> bool:
     def presence_changed() -> None:
         nonlocal was_present
         now_present = present(hass, device.address)
+        if now_present != was_present:
+            _LOGGER.info("%s: %s", device.name, "in range again" if now_present else "out of range")
         if now_present and not was_present:
             start_refresh()  # back in range: read what it is doing now
         was_present = now_present

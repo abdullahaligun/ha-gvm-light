@@ -5,13 +5,15 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Sequence
+from datetime import datetime, timedelta
 
 from bleak.backends.device import BLEDevice
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 
 from homeassistant.components import bluetooth
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_track_time_interval
 
 from . import protocol
 from .const import (
@@ -23,6 +25,8 @@ from .const import (
 from .protocol import CHARACTERISTIC
 
 _LOGGER = logging.getLogger(__name__)
+
+PRESENCE_CHECK_INTERVAL = timedelta(seconds=30)
 
 
 class GvmLightError(Exception):
@@ -199,7 +203,15 @@ def track_presence(
     def _gone(_info: bluetooth.BluetoothServiceInfoBleak) -> None:
         on_change()
 
+    @callback
+    def _check(_now: datetime) -> None:
+        on_change()
+
     return [
+        # The callbacks alone missed a light that came back after being switched
+        # off and on (it stayed unavailable for hours until a reload), so check
+        # every half minute as well. on_change only acts on a real change.
+        async_track_time_interval(hass, _check, PRESENCE_CHECK_INTERVAL),
         bluetooth.async_register_callback(
             hass,
             _seen,
