@@ -45,7 +45,7 @@ This table lists what has actually been verified, not what is expected to work.
 
 | Light | Device type | Commands | This integration | Notes |
 |---|---|---|---|---|
-| GVM 880RS | `31` | on/off, brightness, colour temperature, hue and saturation worked from an earlier MQTT bridge with the same packets (the unit tests check the bytes are identical) | verified in Home Assistant 2026.11.3 on a Raspberry Pi: setup, the light shown as unavailable when out of reach and recovering by itself, turning on, effects. Reading the state, effect speed, brightness, colour temperature and colour not yet confirmed through this integration | Advertises no name; Bluetooth address pattern in its manufacturer data |
+| GVM 880RS | `31` | on/off, brightness, colour temperature, hue and saturation worked from an earlier MQTT bridge with the same packets (the unit tests check the bytes are identical) | verified in Home Assistant 2026.11.3 on a Raspberry Pi: setup, the light shown as unavailable when out of reach and recovering by itself, turning on, effects, reading the state (brightness and saturation shown in Home Assistant matched the light's display). Effect speed, and setting brightness, colour temperature and colour, not yet confirmed through this integration | Advertises no name; Bluetooth address pattern in its manufacturer data |
 
 To add your light, open an issue with the model and what worked. Please do not post your light's Bluetooth address.
 
