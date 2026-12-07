@@ -13,7 +13,13 @@ from bleak_retry_connector import BleakClientWithServiceCache, establish_connect
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 
-from .const import COMMAND_TIMEOUT_SECONDS, IDLE_DISCONNECT_SECONDS, PACKET_GAP_SECONDS
+from . import protocol
+from .const import (
+    COMMAND_TIMEOUT_SECONDS,
+    IDLE_DISCONNECT_SECONDS,
+    PACKET_GAP_SECONDS,
+    REPLY_TIMEOUT_SECONDS,
+)
 from .protocol import CHARACTERISTIC
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,15 +34,55 @@ class GvmDevice:
 
     Commands are sent one at a time. A command that cannot reach the light raises
     GvmLightError, so the caller never reports a state the light did not get.
+
+    Right after connecting the light is asked who it is and what it is doing, as
+    GVM's app does. Its answers update `info` and `state`, and every listener is
+    called. While connected, any later report from the light does the same.
     """
 
-    def __init__(self, hass: HomeAssistant, address: str, name: str) -> None:
+    def __init__(self, hass: HomeAssistant, address: str, name: str, device_type: int) -> None:
         self.hass = hass
         self.address = address
         self.name = name
+        self._configured_type = device_type
+        self.info: protocol.LightInfo | None = None
+        self.state: protocol.LightState | None = None
+        self._listeners: list[Callable[[], None]] = []
+        self._state_seen = asyncio.Event()
         self._client: BleakClientWithServiceCache | None = None
         self._lock = asyncio.Lock()
         self._idle: asyncio.TimerHandle | None = None
+
+    @property
+    def device_type(self) -> int:
+        """The type the light reported, or the configured one until it has."""
+        return self.info.device_type if self.info is not None else self._configured_type
+
+    @property
+    def kelvin_range(self) -> tuple[int, int]:
+        if self.info is not None:
+            return self.info.kelvin_min, self.info.kelvin_max
+        return protocol.KELVIN_MIN, protocol.KELVIN_MAX
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call listener when the light reports something; returns the remove function."""
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
+
+    def _on_notify(self, _handle: object, data: bytearray) -> None:
+        reply = protocol.parse_reply(bytes(data))
+        if reply is None:
+            if bytes(data) != protocol.QUERY:
+                _LOGGER.debug("%s: reply not understood: %s", self.name, bytes(data).hex())
+            return
+        _LOGGER.debug("%s: %s", self.name, reply)
+        if isinstance(reply, protocol.LightInfo):
+            self.info = reply
+        else:
+            self.state = reply
+            self._state_seen.set()
+        for listener in list(self._listeners):
+            listener()
 
     def _ble_device(self) -> BLEDevice | None:
         return bluetooth.async_ble_device_from_address(self.hass, self.address, connectable=True)
@@ -56,13 +102,16 @@ class GvmDevice:
             ble_device_callback=self._ble_device,
         )
         try:
-            # The 880RS answers on the same characteristic; listening is harmless and
-            # some firmware only takes writes from a client that subscribed.
-            await client.start_notify(CHARACTERISTIC, lambda _h, _d: None)
+            # The light answers on the same characteristic it is written to.
+            await client.start_notify(CHARACTERISTIC, self._on_notify)
         except (BleakError, ValueError) as err:
             _LOGGER.debug("%s: no notifications: %s", self.name, err)
         self._client = client
         _LOGGER.debug("%s: connected", self.name)
+        try:
+            await client.write_gatt_char(CHARACTERISTIC, protocol.QUERY, response=False)
+        except BleakError as err:
+            _LOGGER.debug("%s: could not ask for the state: %s", self.name, err)
         return client
 
     def _on_disconnect(self, _client: object) -> None:
@@ -100,6 +149,23 @@ class GvmDevice:
                 await self._drop()
                 raise GvmLightError("the light did not answer in time") from err
             self._schedule_idle_disconnect()
+
+    async def async_refresh(self) -> bool:
+        """Ask the light for its state. True if it answered in time.
+
+        Raises GvmLightError if the light cannot be reached at all.
+        """
+        self._state_seen.clear()
+        connected = self._client is not None and self._client.is_connected
+        # Connecting asks by itself; on an open connection ask again.
+        await self.async_send([protocol.QUERY] if connected else [])
+        try:
+            async with asyncio.timeout(REPLY_TIMEOUT_SECONDS):
+                await self._state_seen.wait()
+        except TimeoutError:
+            _LOGGER.debug("%s: no state reply", self.name)
+            return False
+        return True
 
     async def _drop(self) -> None:
         client, self._client = self._client, None

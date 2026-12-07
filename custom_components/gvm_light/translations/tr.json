@@ -29,9 +29,10 @@
     "step": {
       "init": {
         "title": "GVM ışığı ayarları",
-        "description": "Cihaz türü her komutun içinde gider. 880RS 31 kullanır. Yalnızca modeliniz tepki vermiyorsa değiştirin.",
+        "description": "Home Assistant bağlanınca ve sonra birkaç dakikada bir ışığa ne durumda olduğunu sorar; böylece ışığın kendi düğmeleriyle yapılan değişiklikler de görünür. Her kontrol Bluetooth bağlantısını yaklaşık bir dakika tutar; 0 düzenli kontrolü kapatır.\n\nCihaz tipi her komutun parçasıdır. Işık bağlanınca kendi tipini bildirir; bu değer yalnızca o zamana kadar kullanılır. 880RS için 31.",
         "data": {
-          "device_type": "Cihaz türü (hex)"
+          "refresh_minutes": "Durum kontrolü sıklığı (dakika, 0 = kapalı)",
+          "device_type": "Cihaz tipi (hex)"
         }
       }
     },
@@ -58,6 +59,11 @@
             }
           }
         }
+      }
+    },
+    "number": {
+      "effect_speed": {
+        "name": "Efekt hızı"
       }
     }
   },

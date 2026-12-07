@@ -15,3 +15,11 @@ COMMAND_TIMEOUT_SECONDS = 60
 
 # A short gap between packets; the light drops packets that arrive back to back.
 PACKET_GAP_SECONDS = 0.03
+
+# How long to wait for the light to answer a state question.
+REPLY_TIMEOUT_SECONDS = 5
+
+# How often to ask the light for its state, so changes made on the light itself
+# show up. Each refresh holds a Bluetooth connection for about a minute.
+CONF_REFRESH_MINUTES = "refresh_minutes"
+DEFAULT_REFRESH_MINUTES = 5

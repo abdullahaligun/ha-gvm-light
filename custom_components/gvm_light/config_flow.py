@@ -12,7 +12,7 @@ from homeassistant.const import CONF_ADDRESS, CONF_NAME
 from homeassistant.core import callback
 
 from . import protocol
-from .const import CONF_DEVICE_TYPE, DOMAIN
+from .const import CONF_DEVICE_TYPE, CONF_REFRESH_MINUTES, DEFAULT_REFRESH_MINUTES, DOMAIN
 
 MANUAL = "manual"
 
@@ -87,16 +87,30 @@ class GvmLightConfigFlow(ConfigFlow, domain=DOMAIN):
 class GvmLightOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
-        current = self.config_entry.options.get(CONF_DEVICE_TYPE, f"{protocol.DEFAULT_DEVICE_TYPE:02x}")
+        options = self.config_entry.options
+        current = options.get(CONF_DEVICE_TYPE, f"{protocol.DEFAULT_DEVICE_TYPE:02x}")
+        minutes = int(options.get(CONF_REFRESH_MINUTES, DEFAULT_REFRESH_MINUTES))
         if user_input is not None:
             try:
                 value = protocol.parse_device_type(user_input[CONF_DEVICE_TYPE])
             except ValueError:
                 errors[CONF_DEVICE_TYPE] = "invalid_device_type"
             else:
-                return self.async_create_entry(data={CONF_DEVICE_TYPE: f"{value:02x}"})
+                return self.async_create_entry(
+                    data={
+                        CONF_DEVICE_TYPE: f"{value:02x}",
+                        CONF_REFRESH_MINUTES: int(user_input[CONF_REFRESH_MINUTES]),
+                    }
+                )
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema({vol.Required(CONF_DEVICE_TYPE, default=current): str}),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_REFRESH_MINUTES, default=minutes): vol.All(
+                        vol.Coerce(int), vol.Range(min=0, max=1440)
+                    ),
+                    vol.Required(CONF_DEVICE_TYPE, default=current): str,
+                }
+            ),
             errors=errors,
         )

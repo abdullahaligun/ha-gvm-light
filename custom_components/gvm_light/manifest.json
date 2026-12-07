@@ -6,8 +6,8 @@
   "dependencies": ["bluetooth_adapters"],
   "documentation": "https://github.com/abdullahaligun/ha-gvm-light",
   "integration_type": "device",
-  "iot_class": "assumed_state",
+  "iot_class": "local_polling",
   "issue_tracker": "https://github.com/abdullahaligun/ha-gvm-light/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

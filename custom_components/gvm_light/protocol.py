@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import colorsys
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 CHARACTERISTIC = "00010203-0405-0607-0809-0a0b0c0d2b10"
 
@@ -84,9 +85,13 @@ def brightness(percent: float, device_type: int = DEFAULT_DEVICE_TYPE) -> bytes:
     return packet(CMD_BRIGHTNESS, _clamp(round(percent), 0, 100), device_type)
 
 
-def temperature(kelvin: float, device_type: int = DEFAULT_DEVICE_TYPE) -> bytes:
+def temperature(
+    kelvin: float,
+    device_type: int = DEFAULT_DEVICE_TYPE,
+    kelvin_range: tuple[int, int] = (KELVIN_MIN, KELVIN_MAX),
+) -> bytes:
     """Colour temperature; the light takes it in steps of 100 K."""
-    return packet(CMD_TEMPERATURE, _clamp(kelvin, KELVIN_MIN, KELVIN_MAX) // 100, device_type)
+    return packet(CMD_TEMPERATURE, _clamp(kelvin, *kelvin_range) // 100, device_type)
 
 
 def hue(degrees: float, device_type: int = DEFAULT_DEVICE_TYPE) -> bytes:
@@ -136,6 +141,7 @@ def turn_on_packets(
     brightness_255: int | None = None,
     effect_name: str | None = None,
     device_type: int = DEFAULT_DEVICE_TYPE,
+    kelvin_range: tuple[int, int] = (KELVIN_MIN, KELVIN_MAX),
 ) -> list[bytes]:
     """The packets for a turn-on request, in the order the light needs them.
 
@@ -147,10 +153,95 @@ def turn_on_packets(
     elif hs_color is not None:
         out += [mode(MODE_HSI, device_type), hue(hs_color[0], device_type), saturation(hs_color[1], device_type)]
     elif kelvin is not None:
-        out += [mode(MODE_CCT, device_type), temperature(kelvin, device_type)]
+        out += [mode(MODE_CCT, device_type), temperature(kelvin, device_type, kelvin_range)]
     if brightness_255 is not None:
         out.append(brightness(ha_brightness_to_percent(brightness_255), device_type))
     return out
+
+
+# Asking the light who it is and what it is doing. GVM's app sends exactly these
+# bytes (device id and type 0, no trailing FF) right after connecting.
+QUERY = bytes.fromhex("4C5409000053000001009474")
+
+REPLY_INFO = 0x53
+REPLY_STATE = (0x4C, 0x03)
+
+
+@dataclass(frozen=True)
+class LightInfo:
+    """What the light says about itself when asked."""
+
+    device_type: int
+    kelvin_min: int
+    kelvin_max: int
+
+
+@dataclass(frozen=True)
+class LightState:
+    """What the light says it is doing.
+
+    Lights without colour report only the first four values; the rest are None.
+    """
+
+    on: bool
+    channel: int
+    brightness: int  # percent
+    kelvin: int
+    hue: int | None = None  # degrees
+    saturation: int | None = None  # percent
+    mode: int | None = None
+    effect: str | None = None
+    effect_speed: int | None = None  # tenths of a second
+
+    @property
+    def effect_active(self) -> bool:
+        return self.mode == MODE_EFFECT and self.effect is not None
+
+
+def effect_name(number: int) -> str | None:
+    for name, value in EFFECTS.items():
+        if value == number:
+            return name
+    return None
+
+
+def parse_reply(data: bytes) -> LightInfo | LightState | None:
+    """A notification from the light, or None for anything not understood.
+
+    Layout, as GVM's app reads it: 4C 54, two bytes, the device id, the reply kind,
+    the payload, and a two-byte CRC-16/XMODEM (sometimes followed by FF).
+    """
+    data = bytes(data)
+    if data == QUERY:  # some firmware echoes the question
+        return None
+    if data.endswith(b"\xff") and len(data) > 8 and crc16_xmodem(data[:-3]) == int.from_bytes(data[-3:-1], "big"):
+        data = data[:-1]
+    if len(data) < 9 or data[:2] != b"LT" or crc16_xmodem(data[:-2]) != int.from_bytes(data[-2:], "big"):
+        return None
+    kind, payload = data[5], data[6:-2]
+    if kind == REPLY_INFO and len(data) >= 11:
+        low, high = data[9] * 100, data[10] * 100
+        if not 1000 <= low < high <= 20000:
+            low, high = KELVIN_MIN, KELVIN_MAX
+        return LightInfo(device_type=data[4], kelvin_min=low, kelvin_max=high)
+    if kind in REPLY_STATE and len(payload) >= 4:
+        common = {
+            "on": payload[0] == 1,
+            "channel": payload[1],
+            "brightness": min(payload[2], 100),
+            "kelvin": payload[3] * 100,
+        }
+        if len(payload) >= 9:
+            return LightState(
+                **common,
+                hue=min(payload[4] * 5, 360),
+                saturation=min(payload[5], 100),
+                mode=payload[6],
+                effect=effect_name(payload[7]),
+                effect_speed=payload[8],
+            )
+        return LightState(**common)
+    return None
 
 
 def normalize_address(address: str) -> str:

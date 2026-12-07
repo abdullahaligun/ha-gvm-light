@@ -23,7 +23,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import GvmConfigEntry
 from . import protocol
-from .const import CONF_DEVICE_TYPE, DOMAIN
+from .const import DOMAIN
 from .device import GvmLightError, present, track_presence
 
 
@@ -36,26 +36,20 @@ async def async_setup_entry(
 class GvmLight(RestoreEntity, LightEntity):
     """A GVM light.
 
-    The light does not report its state, so the state shown is the last one Home
-    Assistant sent successfully (assumed state). Changes made with the buttons on
-    the light are not seen.
+    The state shown is what the light last reported; it is asked after connecting
+    and every few minutes (see the options). Until it has answered, the state shown
+    is the last one Home Assistant sent successfully (assumed state).
     """
 
     _attr_has_entity_name = True
     _attr_name = None
-    _attr_assumed_state = True
     _attr_supported_color_modes = {ColorMode.COLOR_TEMP, ColorMode.HS}
-    _attr_min_color_temp_kelvin = protocol.KELVIN_MIN
-    _attr_max_color_temp_kelvin = protocol.KELVIN_MAX
     _attr_translation_key = "light"
     _attr_supported_features = LightEntityFeature.EFFECT
     _attr_effect_list = [EFFECT_OFF, *protocol.EFFECTS]
 
     def __init__(self, entry: GvmConfigEntry) -> None:
         self._device = entry.runtime_data
-        self._device_type = protocol.parse_device_type(
-            entry.options.get(CONF_DEVICE_TYPE, f"{protocol.DEFAULT_DEVICE_TYPE:02x}")
-        )
         address = self._device.address
         self._attr_unique_id = address
         self._attr_device_info = DeviceInfo(
@@ -70,6 +64,7 @@ class GvmLight(RestoreEntity, LightEntity):
         self._attr_color_temp_kelvin = 4400
         self._attr_hs_color = (0.0, 0.0)
         self._attr_effect = EFFECT_OFF
+        self._applied: protocol.LightState | None = None
         self._available = False
 
     async def async_added_to_hass(self) -> None:
@@ -90,6 +85,47 @@ class GvmLight(RestoreEntity, LightEntity):
         self._available = present(self.hass, self._device.address)
         for cancel in track_presence(self.hass, self._device.address, self._presence_changed):
             self.async_on_remove(cancel)
+        self.async_on_remove(self._device.add_listener(self._reported))
+        if self._device.state is not None:
+            self._apply(self._device.state)
+
+    @property
+    def assumed_state(self) -> bool:
+        return self._device.state is None
+
+    @property
+    def min_color_temp_kelvin(self) -> int:
+        return self._device.kelvin_range[0]
+
+    @property
+    def max_color_temp_kelvin(self) -> int:
+        return self._device.kelvin_range[1]
+
+    @callback
+    def _reported(self) -> None:
+        # Listeners are also called for the light's self-description (new colour
+        # temperature range); re-apply the state only when it is a new report, so
+        # an old report never undoes a command sent since.
+        if self._device.state is not None and self._device.state is not self._applied:
+            self._apply(self._device.state)
+        self.async_write_ha_state()
+
+    def _apply(self, state: protocol.LightState) -> None:
+        """Show what the light reported."""
+        self._applied = state
+        self._attr_is_on = state.on
+        if state.brightness > 0:
+            self._attr_brightness = max(1, round(state.brightness * 255 / 100))
+        low, high = self._device.kelvin_range
+        if low <= state.kelvin <= high:
+            self._attr_color_temp_kelvin = state.kelvin
+        if state.hue is not None and state.saturation is not None:
+            self._attr_hs_color = (float(state.hue), float(state.saturation))
+        if state.mode == protocol.MODE_HSI:
+            self._attr_color_mode = ColorMode.HS
+        elif state.mode == protocol.MODE_CCT or state.mode is None:
+            self._attr_color_mode = ColorMode.COLOR_TEMP
+        self._attr_effect = state.effect if state.effect_active else EFFECT_OFF
 
     @callback
     def _presence_changed(self) -> None:
@@ -142,7 +178,8 @@ class GvmLight(RestoreEntity, LightEntity):
                 kelvin=kelvin,
                 brightness_255=brightness,
                 effect_name=effect,
-                device_type=self._device_type,
+                device_type=self._device.device_type,
+                kelvin_range=self._device.kelvin_range,
             )
         )
         # Only now, after the light took the command, does the shown state change.
@@ -156,12 +193,13 @@ class GvmLight(RestoreEntity, LightEntity):
             self._attr_hs_color = (float(hs[0]), float(hs[1]))
         elif effect is None and kelvin is not None:
             self._attr_color_mode = ColorMode.COLOR_TEMP
-            self._attr_color_temp_kelvin = max(protocol.KELVIN_MIN, min(protocol.KELVIN_MAX, int(kelvin)))
+            low, high = self._device.kelvin_range
+            self._attr_color_temp_kelvin = max(low, min(high, int(kelvin)))
         if brightness is not None:
             self._attr_brightness = int(brightness)
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._send([protocol.power(False, self._device_type)])
+        await self._send([protocol.power(False, self._device.device_type)])
         self._attr_is_on = False
         self.async_write_ha_state()

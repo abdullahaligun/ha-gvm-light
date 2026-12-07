@@ -94,6 +94,45 @@ class EffectTests(unittest.TestCase):
         self.assertEqual(out, [p.power(True), p.mode(p.MODE_EFFECT), p.effect("cop_car"), p.brightness(100)])
 
 
+def reply(hex_without_crc: str) -> bytes:
+    body = bytes.fromhex(hex_without_crc)
+    return body + p.crc16_xmodem(body).to_bytes(2, "big")
+
+
+class ReplyTests(unittest.TestCase):
+    def test_query_is_what_the_app_sends(self) -> None:
+        self.assertEqual(p.QUERY[:-2], bytes.fromhex("4C540900005300000100"))
+        self.assertEqual(p.crc16_xmodem(p.QUERY[:-2]), 0x9474)
+        self.assertIsNone(p.parse_reply(p.QUERY))
+
+    def test_info(self) -> None:
+        # Device type 31, 3200 K to 5600 K.
+        info = p.parse_reply(reply("4C54090031530000002038"))
+        self.assertEqual(info, p.LightInfo(device_type=0x31, kelvin_min=3200, kelvin_max=5600))
+        nonsense = p.parse_reply(reply("4C5409003153000000200000"))
+        self.assertEqual((nonsense.kelvin_min, nonsense.kelvin_max), (p.KELVIN_MIN, p.KELVIN_MAX))
+
+    def test_full_state(self) -> None:
+        # On, channel 1, 80 %, 4400 K, hue 120, saturation 90, effect mode, cop car, 0.5 s.
+        state = p.parse_reply(reply("4C540F00314C" + "0101502C185A030205"))
+        self.assertEqual(state, p.LightState(True, 1, 80, 4400, 120, 90, 3, "cop_car", 5))
+        self.assertTrue(state.effect_active)
+        with_ff = reply("4C540F00314C" + "00015021185A010205") + bytes([0xFF])
+        self.assertFalse(p.parse_reply(with_ff).on)
+        self.assertFalse(p.parse_reply(with_ff).effect_active)
+
+    def test_short_state(self) -> None:
+        state = p.parse_reply(reply("4C540800310301012030"))
+        self.assertEqual(state, p.LightState(True, 1, 32, 4800))
+
+    def test_rejects(self) -> None:
+        good = reply("4C540800310301012030")
+        self.assertIsNone(p.parse_reply(good[:-1] + bytes([good[-1] ^ 1])))  # bad CRC
+        self.assertIsNone(p.parse_reply(bytes(1) + good[1:]))
+        self.assertIsNone(p.parse_reply(b"LT"))
+        self.assertIsNone(p.parse_reply(reply("4C540800315701012030")))  # a command, not a reply
+
+
 class DiscoveryTests(unittest.TestCase):
     # Not a real device address: a locally administered one made up for the test.
     ADDR = "02:11:22:33:44:55"
