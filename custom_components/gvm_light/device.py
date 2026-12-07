@@ -52,6 +52,7 @@ class GvmDevice:
             device,
             self.name,
             disconnected_callback=self._on_disconnect,
+            max_attempts=4,
             ble_device_callback=self._ble_device,
         )
         try:
@@ -90,10 +91,12 @@ class GvmDevice:
                             break
                         except (BleakError, EOFError) as err:
                             # A stale connection fails on the first write; reconnect once.
+                            _LOGGER.warning("%s: attempt %s failed: %s", self.name, attempt, err)
                             await self._drop()
                             if attempt == 2:
                                 raise GvmLightError(f"could not write to the light: {err}") from err
             except TimeoutError as err:
+                _LOGGER.warning("%s: no answer within %s s", self.name, COMMAND_TIMEOUT_SECONDS)
                 await self._drop()
                 raise GvmLightError("the light did not answer in time") from err
             self._schedule_idle_disconnect()

@@ -4,7 +4,7 @@ A Home Assistant integration for GVM video lights that are controlled over Bluet
 
 *Türkçe özet: Bluetooth ile kontrol edilen GVM video ışıkları için Home Assistant entegrasyonu. HACS'ten kur, ışığı ekle, kullan. Add-on ya da MQTT gerekmez; Home Assistant'ın kendi Bluetooth'unu kullanır, ESPHome Bluetooth proxy'leri de çalışır.*
 
-> **Status: early development, no release yet.** The commands are the ones an earlier MQTT bridge sent to a real GVM 880RS. This integration itself has not been run against a light yet. The table at the bottom lists exactly what has been verified.
+> **Status: early development, no release yet.** Turning a GVM 880RS on has been verified through this integration; the other commands are byte-identical to an earlier bridge that drove the same light. The table at the bottom lists exactly what has been verified.
 
 ## What it does
 
@@ -17,6 +17,7 @@ A Home Assistant integration for GVM video lights that are controlled over Bluet
 ## Limits
 
 - **The light does not report its state.** Home Assistant shows the last state it sent (an "assumed state"). Changes made with the knob on the light or with the GVM app are not seen.
+- On a Raspberry Pi the built-in adapter does not support passive scanning: turn passive scanning off in the Bluetooth integration's options, or Home Assistant never sees the light. Connecting can take up to half a minute there, because Wi-Fi and Bluetooth share one radio.
 - The light takes only one Bluetooth connection. Close the GVM phone app, and stop any other bridge (for example an MQTT bridge add-on) that talks to the same light.
 - Colour temperature is set in steps of 100 K and hue in steps of 5 degrees; that is what the light accepts.
 
@@ -38,7 +39,7 @@ This table lists what has actually been verified, not what is expected to work.
 
 | Light | Device type | Commands | This integration | Notes |
 |---|---|---|---|---|
-| GVM 880RS | `31` | on/off, brightness, colour temperature, hue and saturation worked from an earlier MQTT bridge with the same packets (the unit tests check the bytes are identical) | not yet run against the light | Advertises no name; Bluetooth address pattern in its manufacturer data |
+| GVM 880RS | `31` | on/off, brightness, colour temperature, hue and saturation worked from an earlier MQTT bridge with the same packets (the unit tests check the bytes are identical) | verified in Home Assistant 2026.11.3 on a Raspberry Pi: setup by address, the light shown as unavailable when out of reach and recovering by itself, turning on. Brightness, colour temperature and colour not yet tried through this integration | Advertises no name; Bluetooth address pattern in its manufacturer data |
 
 To add your light, open an issue with the model and what worked. Please do not post your light's Bluetooth address.
 
