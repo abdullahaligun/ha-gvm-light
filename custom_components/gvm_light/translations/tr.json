@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "GVM ışığı ekle",
+        "description": "Bu GVM ışıkları Home Assistant'ın Bluetooth menzilinde. Birini seçin ya da adresi kendiniz girmek için ✎ seçin.",
+        "data": {
+          "address": "Işık",
+          "name": "Ad"
+        }
+      },
+      "manual": {
+        "title": "GVM ışığını adresle ekle",
+        "description": "Yakında GVM ışığı bulunamadı. Işığı açın, bir Bluetooth adaptörüne ya da ESPHome Bluetooth proxy'sine yakın tutun ve GVM telefon uygulamasını kapatın (ışık tek bağlantı kabul eder). Bluetooth adresini de girebilirsiniz.",
+        "data": {
+          "address": "Bluetooth adresi (AA:BB:CC:DD:EE:FF)",
+          "name": "Ad"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Bu bir Bluetooth adresi değil. AA:BB:CC:DD:EE:FF biçimini kullanın."
+    },
+    "abort": {
+      "already_configured": "Bu ışık zaten ekli."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "GVM ışığı ayarları",
+        "description": "Cihaz türü her komutun içinde gider. 880RS 31 kullanır. Yalnızca modeliniz tepki vermiyorsa değiştirin.",
+        "data": {
+          "device_type": "Cihaz türü (hex)"
+        }
+      }
+    },
+    "error": {
+      "invalid_device_type": "Tek bir hex bayt girin, örneğin 31."
+    }
+  },
+  "entity": {
+    "light": {
+      "light": {
+        "name": "Işık"
+      }
+    }
+  },
+  "exceptions": {
+    "not_reached": {
+      "message": "Komut ışığa ulaşmadı: {error}"
+    }
+  }
+}

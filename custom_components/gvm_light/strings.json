@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a GVM light",
+        "description": "These GVM lights are in range of Home Assistant's Bluetooth. Pick one, or pick ✎ to enter an address yourself.",
+        "data": {
+          "address": "Light",
+          "name": "Name"
+        }
+      },
+      "manual": {
+        "title": "Add a GVM light by address",
+        "description": "No GVM light was found nearby. Switch the light on, keep it close to a Bluetooth adapter or ESPHome Bluetooth proxy, and close the GVM phone app (the light takes only one connection). You can also enter its Bluetooth address.",
+        "data": {
+          "address": "Bluetooth address (AA:BB:CC:DD:EE:FF)",
+          "name": "Name"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "This is not a Bluetooth address. Use the form AA:BB:CC:DD:EE:FF."
+    },
+    "abort": {
+      "already_configured": "This light is already added."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "GVM light settings",
+        "description": "The device type is part of every command. The 880RS uses 31. Change it only if your model does not react.",
+        "data": {
+          "device_type": "Device type (hex)"
+        }
+      }
+    },
+    "error": {
+      "invalid_device_type": "Enter one hex byte, for example 31."
+    }
+  },
+  "entity": {
+    "light": {
+      "light": {
+        "name": "Light"
+      }
+    }
+  },
+  "exceptions": {
+    "not_reached": {
+      "message": "The command did not reach the light: {error}"
+    }
+  }
+}
