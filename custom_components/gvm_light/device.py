@@ -28,6 +28,12 @@ _LOGGER = logging.getLogger(__name__)
 
 PRESENCE_CHECK_INTERVAL = timedelta(seconds=30)
 
+# Keeping the connection: how often to look at it, and the pauses between
+# reconnect attempts (doubling from the first to the last).
+KEEPALIVE_CHECK_SECONDS = 30
+RECONNECT_MIN_SECONDS = 10
+RECONNECT_MAX_SECONDS = 300
+
 
 class GvmLightError(Exception):
     """A command did not reach the light."""
@@ -44,18 +50,73 @@ class GvmDevice:
     called. While connected, any later report from the light does the same.
     """
 
-    def __init__(self, hass: HomeAssistant, address: str, name: str, device_type: int) -> None:
+    def __init__(
+        self, hass: HomeAssistant, address: str, name: str, device_type: int, keep_connected: bool = True
+    ) -> None:
         self.hass = hass
         self.address = address
         self.name = name
         self._configured_type = device_type
+        self.keep_connected = keep_connected
         self.info: protocol.LightInfo | None = None
         self.state: protocol.LightState | None = None
         self._listeners: list[Callable[[], None]] = []
+        self._availability_listeners: list[Callable[[], None]] = []
         self._state_seen = asyncio.Event()
         self._client: BleakClientWithServiceCache | None = None
         self._lock = asyncio.Lock()
         self._idle: asyncio.TimerHandle | None = None
+        # The last Bluetooth device record seen for the light. The Pi's shared radio
+        # hears the light's advertisements only now and then, and Home Assistant
+        # forgets a device it has not heard for a while; connecting can still work.
+        self._last_ble: BLEDevice | None = None
+        self._wake = asyncio.Event()
+        self._stopping = False
+
+    @property
+    def connected(self) -> bool:
+        return self._client is not None and self._client.is_connected
+
+    @property
+    def available(self) -> bool:
+        """Connected, or heard recently. A connected light does not advertise."""
+        return self.connected or present(self.hass, self.address)
+
+    def add_availability_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call listener when the connection opens or closes; returns the remove function."""
+        self._availability_listeners.append(listener)
+        return lambda: self._availability_listeners.remove(listener)
+
+    def _availability_changed(self) -> None:
+        for listener in list(self._availability_listeners):
+            listener()
+
+    def wake(self) -> None:
+        """The light was heard again: try to connect now instead of waiting."""
+        self._wake.set()
+
+    async def async_keep_connected(self) -> None:
+        """Hold the connection open, reconnecting with growing pauses when it drops.
+
+        Commands then go out at once instead of waiting for a new connection.
+        """
+        pause = 0
+        while not self._stopping:
+            if not self.connected and self._ble_device() is not None:
+                try:
+                    await self.async_send([])
+                    pause = 0
+                except GvmLightError as err:
+                    pause = min(max(pause * 2, RECONNECT_MIN_SECONDS), RECONNECT_MAX_SECONDS)
+                    _LOGGER.debug("%s: reconnect failed, next try in %s s: %s", self.name, pause, err)
+            self._wake.clear()
+            try:
+                # Connected: look again now and then. Not connected: wait the pause,
+                # or less if the light is heard again.
+                async with asyncio.timeout(pause or KEEPALIVE_CHECK_SECONDS):
+                    await self._wake.wait()
+            except TimeoutError:
+                pass
 
     @property
     def device_type(self) -> int:
@@ -89,10 +150,13 @@ class GvmDevice:
             listener()
 
     def _ble_device(self) -> BLEDevice | None:
-        return bluetooth.async_ble_device_from_address(self.hass, self.address, connectable=True)
+        device = bluetooth.async_ble_device_from_address(self.hass, self.address, connectable=True)
+        if device is not None:
+            self._last_ble = device
+        return device or self._last_ble
 
     async def _connect(self) -> BleakClientWithServiceCache:
-        if self._client is not None and self._client.is_connected:
+        if self.connected:
             return self._client
         device = self._ble_device()
         if device is None:
@@ -112,6 +176,7 @@ class GvmDevice:
             _LOGGER.debug("%s: no notifications: %s", self.name, err)
         self._client = client
         _LOGGER.debug("%s: connected", self.name)
+        self._availability_changed()
         try:
             await client.write_gatt_char(CHARACTERISTIC, protocol.QUERY, response=False)
         except BleakError as err:
@@ -119,10 +184,16 @@ class GvmDevice:
         return client
 
     def _on_disconnect(self, _client: object) -> None:
+        if self._client is None:  # dropped on purpose; _drop tells the listeners
+            return
         _LOGGER.debug("%s: disconnected", self.name)
         self._client = None
+        self._availability_changed()
+        self.wake()  # the light let go: reconnect soon if the connection is to be kept
 
     def _schedule_idle_disconnect(self) -> None:
+        if self.keep_connected:
+            return
         if self._idle is not None:
             self._idle.cancel()
         self._idle = self.hass.loop.call_later(
@@ -160,9 +231,8 @@ class GvmDevice:
         Raises GvmLightError if the light cannot be reached at all.
         """
         self._state_seen.clear()
-        connected = self._client is not None and self._client.is_connected
         # Connecting asks by itself; on an open connection ask again.
-        await self.async_send([protocol.QUERY] if connected else [])
+        await self.async_send([protocol.QUERY] if self.connected else [])
         try:
             async with asyncio.timeout(REPLY_TIMEOUT_SECONDS):
                 await self._state_seen.wait()
@@ -178,8 +248,11 @@ class GvmDevice:
                 await client.disconnect()
             except BleakError:
                 pass
+            self._availability_changed()
 
     async def async_disconnect(self) -> None:
+        self._stopping = True
+        self._wake.set()
         if self._idle is not None:
             self._idle.cancel()
             self._idle = None

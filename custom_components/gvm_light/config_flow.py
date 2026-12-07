@@ -12,7 +12,14 @@ from homeassistant.const import CONF_ADDRESS, CONF_NAME
 from homeassistant.core import callback
 
 from . import protocol
-from .const import CONF_DEVICE_TYPE, CONF_REFRESH_MINUTES, DEFAULT_REFRESH_MINUTES, DOMAIN
+from .const import (
+    CONF_DEVICE_TYPE,
+    CONF_KEEP_CONNECTED,
+    CONF_REFRESH_MINUTES,
+    DEFAULT_KEEP_CONNECTED,
+    DEFAULT_REFRESH_MINUTES,
+    DOMAIN,
+)
 
 MANUAL = "manual"
 
@@ -98,14 +105,17 @@ class GvmLightOptionsFlow(OptionsFlow):
             else:
                 return self.async_create_entry(
                     data={
+                        CONF_KEEP_CONNECTED: bool(user_input[CONF_KEEP_CONNECTED]),
                         CONF_DEVICE_TYPE: f"{value:02x}",
                         CONF_REFRESH_MINUTES: int(user_input[CONF_REFRESH_MINUTES]),
                     }
                 )
+        keep = bool(options.get(CONF_KEEP_CONNECTED, DEFAULT_KEEP_CONNECTED))
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
+                    vol.Required(CONF_KEEP_CONNECTED, default=keep): bool,
                     vol.Required(CONF_REFRESH_MINUTES, default=minutes): vol.All(
                         vol.Coerce(int), vol.Range(min=0, max=1440)
                     ),

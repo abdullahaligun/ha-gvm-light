@@ -15,13 +15,13 @@ A Home Assistant integration for GVM video lights that are controlled over Bluet
 - Finds GVM lights by itself: they advertise no name, but their Bluetooth data carries their own address in a known pattern, and only devices that match it are offered.
 - The light is shown as unavailable while no Bluetooth adapter can see it, and becomes available again by itself. Setup never waits for the light.
 - A command that does not reach the light gives an error and does not change the state shown.
-- It connects only while sending and lets the connection go after a minute without commands, so other Bluetooth devices can use the adapter.
+- It keeps the Bluetooth connection open, so commands go out at once, and reconnects by itself (with growing pauses) when the connection drops. The light counts as available while it is connected or recently heard. With "Keep the light connected" turned off, it connects only while sending and lets the connection go after a minute without commands.
 
 ## Limits
 
 - **The state is read, not pushed.** Changes made on the light or with the GVM app show up at the next check (every 5 minutes by default). Until the light has answered once, Home Assistant shows the last state it sent (an "assumed state").
 - On a Raspberry Pi the built-in adapter does not support passive scanning: turn passive scanning off in the Bluetooth integration's options, or Home Assistant never sees the light. Connecting can take up to half a minute there, because Wi-Fi and Bluetooth share one radio.
-- The light takes only one Bluetooth connection. Close the GVM phone app, and stop any other bridge (for example an MQTT bridge add-on) that talks to the same light.
+- The light takes only one Bluetooth connection. To use the GVM phone app, turn "Keep the light connected" off first. Stop any other bridge (for example an MQTT bridge add-on) that talks to the same light.
 - Colour temperature is set in steps of 100 K and hue in steps of 5 degrees; that is what the light accepts.
 
 ## Installation
@@ -34,9 +34,10 @@ Home Assistant needs a working Bluetooth adapter or an ESPHome Bluetooth proxy n
 
 ### Settings
 
-"Configure" on the integration has two settings:
+"Configure" on the integration has three settings:
 
-- **State check every (minutes):** how often Home Assistant asks the light what it is doing. Each check holds a Bluetooth connection for about a minute. Default 5; 0 turns the regular checks off (the light is still asked after every connection).
+- **Keep the light connected:** on by default. Commands go out at once, and the light is reached even where its advertisements are rarely heard (a Raspberry Pi whose radio is busy with Wi-Fi hears few). Turn it off to use the GVM phone app.
+- **State check every (minutes):** how often Home Assistant asks the light what it is doing. Default 5; 0 turns the regular checks off (the light is still asked after every connection).
 - **Device type:** part of every command. The light reports its own when it connects; this value is used only until then. The 880RS uses `31`.
 
 ## Tested lights

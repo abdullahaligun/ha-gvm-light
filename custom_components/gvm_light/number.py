@@ -12,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import GvmConfigEntry
 from . import protocol
 from .const import DOMAIN
-from .device import GvmLightError, present, track_presence
+from .device import GvmLightError, track_presence
 
 
 async def async_setup_entry(
@@ -46,15 +46,16 @@ class GvmEffectSpeed(RestoreNumber, NumberEntity):
         await super().async_added_to_hass()
         if (last := await self.async_get_last_number_data()) is not None and last.native_value is not None:
             self._attr_native_value = float(last.native_value)
-        self._available = present(self.hass, self._device.address)
+        self._available = self._device.available
         for cancel in track_presence(self.hass, self._device.address, self._presence_changed):
             self.async_on_remove(cancel)
+        self.async_on_remove(self._device.add_availability_listener(self._presence_changed))
         self.async_on_remove(self._device.add_listener(self._reported))
         self._reported_quietly()
 
     @callback
     def _presence_changed(self) -> None:
-        available = present(self.hass, self._device.address)
+        available = self._device.available
         if available != self._available:
             self._available = available
             self.async_write_ha_state()

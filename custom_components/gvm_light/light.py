@@ -24,7 +24,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from . import GvmConfigEntry
 from . import protocol
 from .const import DOMAIN
-from .device import GvmLightError, present, track_presence
+from .device import GvmLightError, track_presence
 
 
 async def async_setup_entry(
@@ -82,9 +82,10 @@ class GvmLight(RestoreEntity, LightEntity):
                 self._attr_color_mode = ColorMode(attrs["color_mode"])
             if attrs.get(ATTR_EFFECT) in protocol.EFFECTS:
                 self._attr_effect = attrs[ATTR_EFFECT]
-        self._available = present(self.hass, self._device.address)
+        self._available = self._device.available
         for cancel in track_presence(self.hass, self._device.address, self._presence_changed):
             self.async_on_remove(cancel)
+        self.async_on_remove(self._device.add_availability_listener(self._presence_changed))
         self.async_on_remove(self._device.add_listener(self._reported))
         if self._device.state is not None:
             self._apply(self._device.state)
@@ -129,7 +130,7 @@ class GvmLight(RestoreEntity, LightEntity):
 
     @callback
     def _presence_changed(self) -> None:
-        available = present(self.hass, self._device.address)
+        available = self._device.available
         if available != self._available:  # advertisements arrive often; write only on a change
             self._available = available
             self.async_write_ha_state()

@@ -23,3 +23,8 @@ REPLY_TIMEOUT_SECONDS = 5
 # show up. Each refresh holds a Bluetooth connection for about a minute.
 CONF_REFRESH_MINUTES = "refresh_minutes"
 DEFAULT_REFRESH_MINUTES = 5
+
+# Keep the Bluetooth connection open so commands go out at once. Turn it off to
+# use the GVM phone app, which needs the light's only connection.
+CONF_KEEP_CONNECTED = "keep_connected"
+DEFAULT_KEEP_CONNECTED = True

@@ -11,7 +11,13 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from . import protocol
-from .const import CONF_DEVICE_TYPE, CONF_REFRESH_MINUTES, DEFAULT_REFRESH_MINUTES
+from .const import (
+    CONF_DEVICE_TYPE,
+    CONF_KEEP_CONNECTED,
+    CONF_REFRESH_MINUTES,
+    DEFAULT_KEEP_CONNECTED,
+    DEFAULT_REFRESH_MINUTES,
+)
 from .device import GvmDevice, GvmLightError, present, track_presence
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,13 +36,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: GvmConfigEntry) -> bool:
     device_type = protocol.parse_device_type(
         entry.options.get(CONF_DEVICE_TYPE, f"{protocol.DEFAULT_DEVICE_TYPE:02x}")
     )
-    device = GvmDevice(hass, entry.data[CONF_ADDRESS], entry.title, device_type)
+    keep_connected = bool(entry.options.get(CONF_KEEP_CONNECTED, DEFAULT_KEEP_CONNECTED))
+    device = GvmDevice(hass, entry.data[CONF_ADDRESS], entry.title, device_type, keep_connected)
     entry.runtime_data = device
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_reload_on_change))
 
     async def refresh(_now: datetime | None = None) -> None:
-        if not present(hass, device.address):
+        if not device.available:
             return
         try:
             await device.async_refresh()
@@ -56,12 +63,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: GvmConfigEntry) -> bool:
         if now_present != was_present:
             _LOGGER.info("%s: %s", device.name, "in range again" if now_present else "out of range")
         if now_present and not was_present:
-            start_refresh()  # back in range: read what it is doing now
+            if keep_connected:
+                device.wake()  # connecting asks the light what it is doing
+            else:
+                start_refresh()  # back in range: read what it is doing now
         was_present = now_present
 
     for cancel in track_presence(hass, device.address, presence_changed):
         entry.async_on_unload(cancel)
-    entry.async_on_unload(async_call_later(hass, FIRST_REFRESH_SECONDS, start_refresh))
+    if keep_connected:
+        entry.async_create_background_task(hass, device.async_keep_connected(), f"{entry.title} connection")
+    else:
+        entry.async_on_unload(async_call_later(hass, FIRST_REFRESH_SECONDS, start_refresh))
     minutes = int(entry.options.get(CONF_REFRESH_MINUTES, DEFAULT_REFRESH_MINUTES))
     if minutes > 0:
         entry.async_on_unload(async_track_time_interval(hass, start_refresh, timedelta(minutes=minutes)))
