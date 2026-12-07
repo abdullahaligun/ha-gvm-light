@@ -43,6 +43,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GvmConfigEntry) -> bool:
         except GvmLightError as err:
             _LOGGER.debug("%s: refresh failed: %s", device.name, err)
 
+    @callback  # timers must run it in the event loop, not in a worker thread
     def start_refresh(_now: datetime | None = None) -> None:
         entry.async_create_background_task(hass, refresh(), f"{entry.title} refresh")
 
