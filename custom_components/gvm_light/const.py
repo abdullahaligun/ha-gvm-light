@@ -28,3 +28,9 @@ DEFAULT_REFRESH_MINUTES = 5
 # use the GVM phone app, which needs the light's only connection.
 CONF_KEEP_CONNECTED = "keep_connected"
 DEFAULT_KEEP_CONNECTED = True
+
+# Ask the light what it is doing (after connecting and every few minutes). Some
+# lights stop answering and drop off Bluetooth after such questions; turning this
+# off sends only commands, and Home Assistant shows the state it last sent.
+CONF_READ_STATE = "read_state"
+DEFAULT_READ_STATE = True

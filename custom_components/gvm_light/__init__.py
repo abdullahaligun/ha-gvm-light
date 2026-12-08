@@ -14,8 +14,10 @@ from . import protocol
 from .const import (
     CONF_DEVICE_TYPE,
     CONF_KEEP_CONNECTED,
+    CONF_READ_STATE,
     CONF_REFRESH_MINUTES,
     DEFAULT_KEEP_CONNECTED,
+    DEFAULT_READ_STATE,
     DEFAULT_REFRESH_MINUTES,
 )
 from .device import GvmDevice, GvmLightError, present, track_presence
@@ -37,7 +39,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: GvmConfigEntry) -> bool:
         entry.options.get(CONF_DEVICE_TYPE, f"{protocol.DEFAULT_DEVICE_TYPE:02x}")
     )
     keep_connected = bool(entry.options.get(CONF_KEEP_CONNECTED, DEFAULT_KEEP_CONNECTED))
-    device = GvmDevice(hass, entry.data[CONF_ADDRESS], entry.title, device_type, keep_connected)
+    read_state = bool(entry.options.get(CONF_READ_STATE, DEFAULT_READ_STATE))
+    device = GvmDevice(hass, entry.data[CONF_ADDRESS], entry.title, device_type, keep_connected, read_state)
     entry.runtime_data = device
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_reload_on_change))
@@ -65,7 +68,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GvmConfigEntry) -> bool:
         if now_present and not was_present:
             if keep_connected:
                 device.wake()  # connecting asks the light what it is doing
-            else:
+            elif read_state:
                 start_refresh()  # back in range: read what it is doing now
         was_present = now_present
 
@@ -73,10 +76,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: GvmConfigEntry) -> bool:
         entry.async_on_unload(cancel)
     if keep_connected:
         entry.async_create_background_task(hass, device.async_keep_connected(), f"{entry.title} connection")
-    else:
+    elif read_state:
         entry.async_on_unload(async_call_later(hass, FIRST_REFRESH_SECONDS, start_refresh))
     minutes = int(entry.options.get(CONF_REFRESH_MINUTES, DEFAULT_REFRESH_MINUTES))
-    if minutes > 0:
+    if read_state and minutes > 0:
         entry.async_on_unload(async_track_time_interval(hass, start_refresh, timedelta(minutes=minutes)))
     return True
 

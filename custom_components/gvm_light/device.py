@@ -46,18 +46,26 @@ class GvmDevice:
     GvmLightError, so the caller never reports a state the light did not get.
 
     Right after connecting the light is asked who it is and what it is doing, as
-    GVM's app does. Its answers update `info` and `state`, and every listener is
-    called. While connected, any later report from the light does the same.
+    GVM's app does, unless read_state is off. Its answers update `info` and
+    `state`, and every listener is called. While connected, any later report from
+    the light does the same.
     """
 
     def __init__(
-        self, hass: HomeAssistant, address: str, name: str, device_type: int, keep_connected: bool = True
+        self,
+        hass: HomeAssistant,
+        address: str,
+        name: str,
+        device_type: int,
+        keep_connected: bool = True,
+        read_state: bool = True,
     ) -> None:
         self.hass = hass
         self.address = address
         self.name = name
         self._configured_type = device_type
         self.keep_connected = keep_connected
+        self.read_state = read_state
         self.info: protocol.LightInfo | None = None
         self.state: protocol.LightState | None = None
         self._listeners: list[Callable[[], None]] = []
@@ -177,10 +185,11 @@ class GvmDevice:
         self._client = client
         _LOGGER.debug("%s: connected", self.name)
         self._availability_changed()
-        try:
-            await client.write_gatt_char(CHARACTERISTIC, protocol.QUERY, response=False)
-        except BleakError as err:
-            _LOGGER.debug("%s: could not ask for the state: %s", self.name, err)
+        if self.read_state:
+            try:
+                await client.write_gatt_char(CHARACTERISTIC, protocol.QUERY, response=False)
+            except BleakError as err:
+                _LOGGER.debug("%s: could not ask for the state: %s", self.name, err)
         return client
 
     def _on_disconnect(self, _client: object) -> None:
@@ -220,7 +229,7 @@ class GvmDevice:
                             if attempt == 2:
                                 raise GvmLightError(f"could not write to the light: {err}") from err
             except TimeoutError as err:
-                _LOGGER.warning("%s: no answer within %s s", self.name, COMMAND_TIMEOUT_SECONDS)
+                _LOGGER.warning("%s: connecting or writing took longer than %s s", self.name, COMMAND_TIMEOUT_SECONDS)
                 await self._drop()
                 raise GvmLightError("the light did not answer in time") from err
             self._schedule_idle_disconnect()

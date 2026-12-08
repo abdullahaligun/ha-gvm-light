@@ -15,8 +15,10 @@ from . import protocol
 from .const import (
     CONF_DEVICE_TYPE,
     CONF_KEEP_CONNECTED,
+    CONF_READ_STATE,
     CONF_REFRESH_MINUTES,
     DEFAULT_KEEP_CONNECTED,
+    DEFAULT_READ_STATE,
     DEFAULT_REFRESH_MINUTES,
     DOMAIN,
 )
@@ -106,16 +108,19 @@ class GvmLightOptionsFlow(OptionsFlow):
                 return self.async_create_entry(
                     data={
                         CONF_KEEP_CONNECTED: bool(user_input[CONF_KEEP_CONNECTED]),
+                        CONF_READ_STATE: bool(user_input[CONF_READ_STATE]),
                         CONF_DEVICE_TYPE: f"{value:02x}",
                         CONF_REFRESH_MINUTES: int(user_input[CONF_REFRESH_MINUTES]),
                     }
                 )
         keep = bool(options.get(CONF_KEEP_CONNECTED, DEFAULT_KEEP_CONNECTED))
+        read = bool(options.get(CONF_READ_STATE, DEFAULT_READ_STATE))
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_KEEP_CONNECTED, default=keep): bool,
+                    vol.Required(CONF_READ_STATE, default=read): bool,
                     vol.Required(CONF_REFRESH_MINUTES, default=minutes): vol.All(
                         vol.Coerce(int), vol.Range(min=0, max=1440)
                     ),

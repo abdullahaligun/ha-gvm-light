@@ -29,9 +29,10 @@
     "step": {
       "init": {
         "title": "GVM light settings",
-        "description": "Keep the light connected: commands go out at once, and the light is reached even when its advertisements are rarely heard. Turn it off to use the GVM phone app; the light takes only one connection.\n\nHome Assistant asks the light what it is doing after connecting and then every few minutes, so changes made on the light itself show up. 0 turns the regular checks off.\n\nThe device type is part of every command. The light reports its own when it connects; this value is used only until then. The 880RS uses 31.",
+        "description": "Keep the light connected: commands go out at once, and the light is reached even when its advertisements are rarely heard. Turn it off to use the GVM phone app; the light takes only one connection.\n\nHome Assistant asks the light what it is doing after connecting and then every few minutes, so changes made on the light itself show up. 0 turns the regular checks off. Turn \"Read the light's state\" off if the light stops answering and drops off Bluetooth: then only commands are sent, and Home Assistant shows the state it last sent.\n\nThe device type is part of every command. The light reports its own when it connects; this value is used only until then. The 880RS uses 31.",
         "data": {
           "keep_connected": "Keep the light connected",
+          "read_state": "Read the light's state",
           "refresh_minutes": "State check every (minutes, 0 = off)",
           "device_type": "Device type (hex)"
         }

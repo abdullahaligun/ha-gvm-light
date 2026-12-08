@@ -34,9 +34,10 @@ Home Assistant needs a working Bluetooth adapter or an ESPHome Bluetooth proxy n
 
 ### Settings
 
-"Configure" on the integration has three settings:
+"Configure" on the integration has four settings:
 
 - **Keep the light connected:** on by default. Commands go out at once, and the light is reached even where its advertisements are rarely heard (a Raspberry Pi whose radio is busy with Wi-Fi hears few). Turn it off to use the GVM phone app.
+- **Read the light's state:** on by default. Home Assistant asks the light what it is doing after connecting and at every state check. A GVM 880RS has been seen to stop answering and drop off Bluetooth until it is switched off and on; if yours does, turn this off. Then only commands are sent, and Home Assistant shows the state it last sent.
 - **State check every (minutes):** how often Home Assistant asks the light what it is doing. Default 5; 0 turns the regular checks off (the light is still asked after every connection).
 - **Device type:** part of every command. The light reports its own when it connects; this value is used only until then. The 880RS uses `31`.
 
